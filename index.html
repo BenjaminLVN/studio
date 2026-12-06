@@ -515,6 +515,7 @@ const DRV = 'https:' + '\/\/drive.google.com';
 const PARAMS = Object.fromEntries(new URLSearchParams(location.search));
 const DATA0 = null;
 const ERR0 = "";
+let versDrive = null; /* passe la vidéo ouverte au lecteur Drive, quand la personne le choisit */
 let D = null, THUMBS = {}, MEDIA = [], CUR = [];
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -542,7 +543,7 @@ const color = n => { const i = CUR.indexOf(n); return i < 0 ? '#9aa5a8' : PALETT
 const crewName = (n, long) => CUR.includes(n) || n === AUTRE ? esc(n) : `<span class="old">${esc(n)}${long && D.crewSeason[n] ? ' · saison ' + esc(D.crewSeason[n]) : ''}</span>`;
 const thumb = (m, w) => THUMBS[m.id] ? THUMBS[m.id].replace(/=s\d+$/, '=s' + w) : `${DRV}/thumbnail?id=${m.id}&sz=w${w}`;
 
-const VERSION = '06-12 iphone'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
+const VERSION = '06-12 qualite'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
 let FACETS = [], state = {q:'', grp:'seance'};
 const selected = new Set();
 let selAnchor = '';
@@ -850,16 +851,18 @@ function wireVideo(m, essai){
     if (tt && tx && document.activeElement !== tt && !tx.value) tt.value = fmtT(vid.currentTime);
   });
   /* Sur iPhone, Safari peut rester bloqué sur l'icône de lecture barrée sans jamais envoyer d'erreur
-     (vidéo pas encore partagée, refus passager de Drive, fichier trop lourd) : la page ne basculait alors
-     jamais sur le lecteur Drive. Garde-fou : si la vidéo n'a toujours rien chargé quelques secondes après
-     le début du chargement ou l'appui sur lecture, on fait comme pour une erreur. */
+     (vidéo pas encore partagée, refus passager de Drive, fichier trop lourd). Garde-fou : si la vidéo n'a
+     toujours rien chargé 12 s après l'appui sur lecture, on le dit et on propose le choix. Benjamin (06/12) :
+     jamais de bascule seule sur le lecteur Drive, moins net ; c'est la personne qui le choisit
+     (« Lecteur Drive (qualité réduite) »). Seule exception : un format que ce navigateur ne sait pas lire. */
   let garde = 0, fini = false;
   const surveiller = () => { if (garde || fini) return; garde = setTimeout(() => { garde = 0; const v = vid; if (!v || v.readyState >= 1) return;
     if (v.paused && v.networkState === 1) return; /* iPhone : rien chargé tant qu'on n'a pas appuyé sur lecture, c'est normal */
     echec(true); }, 12000); };
   vid.addEventListener('loadstart', surveiller);
   vid.addEventListener('play', surveiller);
-  vid.addEventListener('loadedmetadata', () => { fini = true; clearTimeout(garde); garde = 0; });
+  vid.addEventListener('loadedmetadata', () => { fini = true; clearTimeout(garde); garde = 0; const n = $('vnote'); if (n && n.dataset.choix) { n.innerHTML = ''; delete n.dataset.choix; } });
+  versDrive = () => fallback('choisi');
   vid.addEventListener('error', () => echec(false));
   async function echec(muet){
     const v = vid, ici = () => $('lb').dataset.id === m.id && vid === v;
@@ -879,7 +882,20 @@ function wireVideo(m, essai){
       const r = await fetch(v.currentSrc || videoSrc(m), {signal: ac.signal, headers: {Range: 'bytes=0-1'}});
       st = r.status; clearTimeout(t); ac.abort();
     } catch (e) {}
-    if (ici()) fallback(st === 200 || st === 206 ? (muet ? 'lent' : 'format') : 'refus');
+    if (!ici()) return;
+    if ((st === 200 || st === 206) && !muet) { fallback('format'); return; }
+    proposer(muet && (st === 200 || st === 206) ? 'lent' : 'refus');
+  }
+  function proposer(pourquoi){
+    /* la vidéo reste en pleine qualité ; si elle finit par démarrer, le message s'efface (loadedmetadata) */
+    const n = $('vnote'); if (!n || $('lb').dataset.id !== m.id) return;
+    if (pourquoi === 'lent') fini = false;
+    n.dataset.choix = '1';
+    n.innerHTML = (pourquoi === 'lent'
+      ? 'La vidéo met du temps à arriver en pleine qualité (vidéo lourde ou réseau lent). Patientez, ou :'
+      : 'Drive ne donne pas la vidéo en pleine qualité pour l\'instant (blocage passager, ou vidéo envoyée il y a peu et pas encore rangée). Réessayez dans un moment, ou :')
+      + ` <button class="btn s" data-direct="${m.id}" style="padding:3px 10px;margin-left:6px">Réessayer en pleine qualité</button>`
+      + ` <button class="btn s" data-drive="${m.id}" style="padding:3px 10px;margin-left:6px">Lecteur Drive (qualité réduite)</button>`;
   }
   function fallback(pourquoi){
     /* format non lu par ce navigateur (ex. .MOV HEVC sur Windows) ou accès refusé : lecteur Drive, sans synchronisation */
@@ -888,10 +904,9 @@ function wireVideo(m, essai){
     w.querySelector('video').outerHTML = `<iframe src="${DRV}/file/d/${m.id}/preview" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`;
     const lien = `<a href="${dlUrl(m)}" target="_blank" rel="noopener" style="color:#7fd3ea;font-weight:600">Télécharger l'original en pleine qualité</a>`;
     const encore = `<button class="btn s" data-direct="${m.id}" style="padding:3px 10px;margin-left:6px">Réessayer le lecteur direct</button>`;
-    $('vnote').innerHTML = pourquoi === 'lent'
-      ? `La lecture directe ne démarrait pas sur cet appareil (vidéo lourde ou réseau lent) : vous voyez le lecteur Drive. ${encore} ${lien}.`
-      : pourquoi === 'refus'
-      ? `Drive a refusé la lecture directe pour l'instant (trop de vidéos ouvertes à la suite, ou blocage passager) : vous voyez le lecteur Drive, moins net. ${encore} ${lien}.`
+    delete $('vnote').dataset.choix;
+    $('vnote').innerHTML = pourquoi === 'choisi'
+      ? `Lecteur Drive, en qualité réduite. ${encore} ${lien}.`
       : `Ce navigateur ne lit pas l'original (format HEVC de l'iPhone) : vous voyez la copie allégée de Drive, floue tant que Drive n'a pas fini de la préparer (parfois plusieurs heures après l'envoi), puis réglable en 1080p avec la roue ⚙. L'original, lui, est intact. ${lien}. Pour le lire ici directement : Chrome, ou Edge avec « Extensions vidéo HEVC » (Microsoft Store), ou convertissez la vidéo (voir A-FAIRE).`;
     paintRibbon(); $('lbaside').innerHTML = asideHtml(m);
   }
@@ -1062,6 +1077,7 @@ document.addEventListener('click', async e => {
   }
   if (d.lbnav) { lbIdx = (lbIdx + Number(d.lbnav) + current.length) % current.length; renderLb(); return; }
   if (d.lbclose) { lbIdx = -1; renderLb(); return; }
+  if (d.drive) { if (versDrive && $('lb').dataset.id === d.drive) versDrive(); return; } /* choisi par la personne */
   if (d.direct) { $('lb').dataset.id = ''; renderLb(); return; } /* recharge la vidéo avec le lecteur direct */
   if (d.lt) {
     const m = current[lbIdx], v = d.v;
