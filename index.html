@@ -543,7 +543,7 @@ const color = n => { const i = CUR.indexOf(n); return i < 0 ? '#9aa5a8' : PALETT
 const crewName = (n, long) => CUR.includes(n) || n === AUTRE ? esc(n) : `<span class="old">${esc(n)}${long && D.crewSeason[n] ? ' · saison ' + esc(D.crewSeason[n]) : ''}</span>`;
 const thumb = (m, w) => THUMBS[m.id] ? THUMBS[m.id].replace(/=s\d+$/, '=s' + w) : `${DRV}/thumbnail?id=${m.id}&sz=w${w}`;
 
-const VERSION = '06-12 qualite'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
+const VERSION = '06-12 relances'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
 let FACETS = [], state = {q:'', grp:'seance'};
 const selected = new Set();
 let selAnchor = '';
@@ -697,6 +697,22 @@ document.addEventListener('fullscreenchange', () => { if (!document.fullscreenEl
 /* compte connecté : son jeton. Lien public : la clé API Google, qui lit les fichiers partagés par lien.
    crossorigin : la page Apps Script isole son contenu (COEP) ; sans CORS, le navigateur refuse la vidéo sans rien afficher. */
 function videoSrc(m, viaJeton){ return D.key && !viaJeton ? `${GAPI}/drive/v3/files/${m.id}?alt=media&key=${encodeURIComponent(D.key)}` : D.tok ? `${GAPI}/drive/v3/files/${m.id}?alt=media&access_token=${encodeURIComponent(D.tok)}` : ''; }
+const videoHtml = m => `<video id="lbv" controls playsinline preload="metadata" crossorigin="anonymous" src="${videoSrc(m)}"></video>`;
+/* Relances automatiques en pleine qualité quand Drive fait patienter (plusieurs vidéos à la suite) : 5 s, 15 s, 30 s.
+   Compté par vidéo ; remis à zéro dès qu'une vidéo démarre, ou par « Réessayer en pleine qualité ». */
+const RELANCES = [5, 15, 30];
+let relance = {id: '', n: 0, t: 0};
+/* Lecteur neuf pour la même vidéo, sans toucher aux commentaires en cours de saisie : l'ancien est vidé
+   (iPhone : un lecteur gardé continue d'occuper le décodeur et la connexion). */
+function rechargerVideo(m){
+  const w = $('vwrap'), old = w && w.querySelector('video');
+  if (!old || $('lb').dataset.id !== m.id) return;
+  try { old.pause(); old.removeAttribute('src'); old.load(); } catch (e) {}
+  const t = document.createElement('div'); t.innerHTML = videoHtml(m);
+  old.replaceWith(t.firstChild);
+  const n = $('vnote'); if (n) { n.innerHTML = ''; delete n.dataset.choix; }
+  vid = $('lbv'); wireVideo(m, 1);
+}
 function stageHtml(m){
   const tools = `<div class="tools">${m.type === 'Photo' ? `<button data-lbwide="1" aria-pressed="false">Pleine largeur</button>` : ''}
       <button data-lbside="1" aria-pressed="true">${m.type === 'Vidéo' ? 'Commentaires' : 'Infos et commentaires'}</button>
@@ -705,7 +721,7 @@ function stageHtml(m){
   if (m.type !== 'Vidéo') return tools + `<div class="scroller"><img src="${thumb(m, 2400)}" alt="${esc(m.file)}" data-zoom="1"></div>` + nav;
   const player = m.hd || !(D.tok || D.key)
     ? `<iframe src="${esc(m.hd || `${DRV}/file/d/${m.id}/preview`)}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`
-    : `<video id="lbv" controls playsinline preload="metadata" crossorigin="anonymous" src="${videoSrc(m)}"></video>`;
+    : videoHtml(m);
   return tools + `<div class="vwrap" id="vwrap">${player}<div class="ribbon" id="ribbon" title="Ruban des commentaires : cliquez pour aller à cet instant"></div><p class="vnote" id="vnote"></p></div>` + nav;
 }
 function ribbonHtml(m){
@@ -812,6 +828,7 @@ function asideHtml(m){
 /* Une vidéo retirée de la page continue sinon de se télécharger (voire de jouer) en arrière-plan :
    après quelques vidéos, Drive refuse les lectures suivantes et la page basculait sur le lecteur Drive dégradé. */
 function stopVideo(){
+  clearTimeout(relance.t); relance.t = 0;
   document.querySelectorAll('#lb video').forEach(v => { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} });
 }
 function renderLb(){
@@ -861,7 +878,7 @@ function wireVideo(m, essai){
     echec(true); }, 12000); };
   vid.addEventListener('loadstart', surveiller);
   vid.addEventListener('play', surveiller);
-  vid.addEventListener('loadedmetadata', () => { fini = true; clearTimeout(garde); garde = 0; const n = $('vnote'); if (n && n.dataset.choix) { n.innerHTML = ''; delete n.dataset.choix; } });
+  vid.addEventListener('loadedmetadata', () => { fini = true; clearTimeout(garde); garde = 0; if (relance.id === m.id) relance.n = 0; const n = $('vnote'); if (n && n.dataset.choix) { n.innerHTML = ''; delete n.dataset.choix; } });
   versDrive = () => fallback('choisi');
   vid.addEventListener('error', () => echec(false));
   async function echec(muet){
@@ -875,25 +892,52 @@ function wireVideo(m, essai){
     if (!ici()) return;
     fini = true;
     /* on demande à Drive pourquoi (deux octets seulement, 8 s au plus) : s'il sert bien le fichier, c'est le format */
-    let st = 0;
+    let st = 0, raison = '';
     if (v.error && v.error.code === 3) st = 200; /* erreur de décodage : le fichier est arrivé, c'est le format */
     else try {
       const ac = new AbortController(), t = setTimeout(() => ac.abort(), 8000);
       const r = await fetch(v.currentSrc || videoSrc(m), {signal: ac.signal, headers: {Range: 'bytes=0-1'}});
-      st = r.status; clearTimeout(t); ac.abort();
+      st = r.status;
+      if (st >= 400) try { const j = await r.json(); raison = (j.error && ((j.error.errors && j.error.errors[0] && j.error.errors[0].reason) || j.error.status)) || ''; } catch (e) {}
+      clearTimeout(t); ac.abort();
     } catch (e) {}
     if (!ici()) return;
-    if ((st === 200 || st === 206) && !muet) { fallback('format'); return; }
-    proposer(muet && (st === 200 || st === 206) ? 'lent' : 'refus');
+    const servi = st === 200 || st === 206;
+    if (servi && !muet) { fallback('format'); return; }
+    try { console.info('[Studio] vidéo', m.id, 'Drive', st || 'sans réponse', raison); } catch (e) {}
+    /* pas partagée, introuvable, quota du fichier : attendre n'y change rien */
+    const sansEspoir = st === 404 || /notFound|downloadQuotaExceeded|cannotDownload|forbidden/i.test(raison);
+    if (!sansEspoir) {
+      if (relance.id !== m.id) relance = {id: m.id, n: 0, t: 0};
+      if (relance.n < RELANCES.length) {
+        const s = RELANCES[relance.n++];
+        attendre(servi ? 'lent' : 'refus', s, raison);
+        clearTimeout(relance.t);
+        relance.t = setTimeout(() => { relance.t = 0; if (ici()) rechargerVideo(m); }, s * 1000);
+        return;
+      }
+    }
+    proposer(servi ? 'lent' : st === 404 || /notFound/i.test(raison) ? 'absente' : 'refus', raison);
   }
-  function proposer(pourquoi){
+  function attendre(pourquoi, s, raison){
+    const n = $('vnote'); if (!n || $('lb').dataset.id !== m.id) return;
+    n.dataset.choix = '1';
+    n.innerHTML = (pourquoi === 'lent'
+      ? `La vidéo n'arrive pas : nouvel essai en pleine qualité dans ${s} s.`
+      : `Drive fait patienter (plusieurs vidéos lues à la suite${raison ? ', ' + esc(raison) : ''}) : nouvel essai en pleine qualité dans ${s} s.`)
+      + ` <button class="btn s" data-direct="${m.id}" style="padding:3px 10px;margin-left:6px">Réessayer maintenant</button>`
+      + ` <button class="btn s" data-drive="${m.id}" style="padding:3px 10px;margin-left:6px">Lecteur Drive (qualité réduite)</button>`;
+  }
+  function proposer(pourquoi, raison){
     /* la vidéo reste en pleine qualité ; si elle finit par démarrer, le message s'efface (loadedmetadata) */
     const n = $('vnote'); if (!n || $('lb').dataset.id !== m.id) return;
     if (pourquoi === 'lent') fini = false;
     n.dataset.choix = '1';
     n.innerHTML = (pourquoi === 'lent'
       ? 'La vidéo met du temps à arriver en pleine qualité (vidéo lourde ou réseau lent). Patientez, ou :'
-      : 'Drive ne donne pas la vidéo en pleine qualité pour l\'instant (blocage passager, ou vidéo envoyée il y a peu et pas encore rangée). Réessayez dans un moment, ou :')
+      : pourquoi === 'absente'
+      ? 'Drive ne trouve pas cette vidéo en partage (envoyée il y a peu et pas encore rangée ?). Réessayez dans un quart d\'heure, ou :'
+      : 'Drive ne donne pas la vidéo en pleine qualité pour l\'instant (blocage passager' + (raison ? ', ' + esc(raison) : '') + '). Réessayez dans quelques minutes, ou :')
       + ` <button class="btn s" data-direct="${m.id}" style="padding:3px 10px;margin-left:6px">Réessayer en pleine qualité</button>`
       + ` <button class="btn s" data-drive="${m.id}" style="padding:3px 10px;margin-left:6px">Lecteur Drive (qualité réduite)</button>`;
   }
@@ -1078,7 +1122,13 @@ document.addEventListener('click', async e => {
   if (d.lbnav) { lbIdx = (lbIdx + Number(d.lbnav) + current.length) % current.length; renderLb(); return; }
   if (d.lbclose) { lbIdx = -1; renderLb(); return; }
   if (d.drive) { if (versDrive && $('lb').dataset.id === d.drive) versDrive(); return; } /* choisi par la personne */
-  if (d.direct) { $('lb').dataset.id = ''; renderLb(); return; } /* recharge la vidéo avec le lecteur direct */
+  if (d.direct) { /* recharge la vidéo avec le lecteur direct, relances remises à zéro */
+    clearTimeout(relance.t); relance = {id: d.direct, n: 0, t: 0};
+    const m = current[lbIdx];
+    if (m && m.id === d.direct && $('vwrap') && $('vwrap').querySelector('video')) rechargerVideo(m);
+    else { $('lb').dataset.id = ''; renderLb(); }
+    return;
+  }
   if (d.lt) {
     const m = current[lbIdx], v = d.v;
     if (d.lt === 'crews' || d.lt === 'mans') m[d.lt] = m[d.lt].includes(v) ? m[d.lt].filter(x => x !== v) : [...m[d.lt], v];
