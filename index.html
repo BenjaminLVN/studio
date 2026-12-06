@@ -542,7 +542,7 @@ const color = n => { const i = CUR.indexOf(n); return i < 0 ? '#9aa5a8' : PALETT
 const crewName = (n, long) => CUR.includes(n) || n === AUTRE ? esc(n) : `<span class="old">${esc(n)}${long && D.crewSeason[n] ? ' · saison ' + esc(D.crewSeason[n]) : ''}</span>`;
 const thumb = (m, w) => THUMBS[m.id] ? THUMBS[m.id].replace(/=s\d+$/, '=s' + w) : `${DRV}/thumbnail?id=${m.id}&sz=w${w}`;
 
-const VERSION = '21-11 liens'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
+const VERSION = '06-12 iphone'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
 let FACETS = [], state = {q:'', grp:'seance'};
 const selected = new Set();
 let selAnchor = '';
@@ -849,19 +849,38 @@ function wireVideo(m, essai){
     const tt = $('ctime'), tx = $('ctext');
     if (tt && tx && document.activeElement !== tt && !tx.value) tt.value = fmtT(vid.currentTime);
   });
-  vid.addEventListener('error', async () => {
+  /* Sur iPhone, Safari peut rester bloqué sur l'icône de lecture barrée sans jamais envoyer d'erreur
+     (vidéo pas encore partagée, refus passager de Drive, fichier trop lourd) : la page ne basculait alors
+     jamais sur le lecteur Drive. Garde-fou : si la vidéo n'a toujours rien chargé quelques secondes après
+     le début du chargement ou l'appui sur lecture, on fait comme pour une erreur. */
+  let garde = 0, fini = false;
+  const surveiller = () => { if (garde || fini) return; garde = setTimeout(() => { garde = 0; const v = vid; if (!v || v.readyState >= 1) return;
+    if (v.paused && v.networkState === 1) return; /* iPhone : rien chargé tant qu'on n'a pas appuyé sur lecture, c'est normal */
+    echec(true); }, 12000); };
+  vid.addEventListener('loadstart', surveiller);
+  vid.addEventListener('play', surveiller);
+  vid.addEventListener('loadedmetadata', () => { fini = true; clearTimeout(garde); garde = 0; });
+  vid.addEventListener('error', () => echec(false));
+  async function echec(muet){
     const v = vid, ici = () => $('lb').dataset.id === m.id && vid === v;
+    if (!v || !ici() || fini) return;
+    clearTimeout(garde); garde = 0;
     /* refus passager de Drive : on réessaie la clé après une pause, puis (propriétaire et coachs) avec un jeton neuf,
        qui lit aussi un fichier pas encore partagé (ex. encore dans « À trier ») */
-    if (essai === 0) { essai = 1; await new Promise(r => setTimeout(r, 1500)); if (ici()) v.src = videoSrc(m); return; }
-    if (essai === 1 && !D.me.pub) { essai = 2; try { D.tok = await run('jeton'); if (ici()) v.src = videoSrc(m, true); return; } catch (e) {} }
+    if (essai === 0 && !muet) { essai = 1; await new Promise(r => setTimeout(r, 1500)); if (ici()) { v.src = videoSrc(m); v.load(); } return; }
+    if (essai <= 1 && !D.me.pub) { essai = 2; try { D.tok = await run('jeton'); if (ici()) { v.src = videoSrc(m, true); v.load(); } return; } catch (e) {} }
     if (!ici()) return;
-    /* on demande à Drive pourquoi : s'il sert bien le fichier, c'est le format que le navigateur ne lit pas */
+    fini = true;
+    /* on demande à Drive pourquoi (deux octets seulement, 8 s au plus) : s'il sert bien le fichier, c'est le format */
     let st = 0;
     if (v.error && v.error.code === 3) st = 200; /* erreur de décodage : le fichier est arrivé, c'est le format */
-    else try { const ac = new AbortController(); const r = await fetch(videoSrc(m), {signal: ac.signal}); st = r.status; ac.abort(); } catch (e) {}
-    if (ici()) fallback(st === 200 || st === 206 ? 'format' : 'refus');
-  });
+    else try {
+      const ac = new AbortController(), t = setTimeout(() => ac.abort(), 8000);
+      const r = await fetch(v.currentSrc || videoSrc(m), {signal: ac.signal, headers: {Range: 'bytes=0-1'}});
+      st = r.status; clearTimeout(t); ac.abort();
+    } catch (e) {}
+    if (ici()) fallback(st === 200 || st === 206 ? (muet ? 'lent' : 'format') : 'refus');
+  }
   function fallback(pourquoi){
     /* format non lu par ce navigateur (ex. .MOV HEVC sur Windows) ou accès refusé : lecteur Drive, sans synchronisation */
     const w = $('vwrap'); if (!w || $('lb').dataset.id !== m.id) return;
@@ -869,7 +888,9 @@ function wireVideo(m, essai){
     w.querySelector('video').outerHTML = `<iframe src="${DRV}/file/d/${m.id}/preview" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`;
     const lien = `<a href="${dlUrl(m)}" target="_blank" rel="noopener" style="color:#7fd3ea;font-weight:600">Télécharger l'original en pleine qualité</a>`;
     const encore = `<button class="btn s" data-direct="${m.id}" style="padding:3px 10px;margin-left:6px">Réessayer le lecteur direct</button>`;
-    $('vnote').innerHTML = pourquoi === 'refus'
+    $('vnote').innerHTML = pourquoi === 'lent'
+      ? `La lecture directe ne démarrait pas sur cet appareil (vidéo lourde ou réseau lent) : vous voyez le lecteur Drive. ${encore} ${lien}.`
+      : pourquoi === 'refus'
       ? `Drive a refusé la lecture directe pour l'instant (trop de vidéos ouvertes à la suite, ou blocage passager) : vous voyez le lecteur Drive, moins net. ${encore} ${lien}.`
       : `Ce navigateur ne lit pas l'original (format HEVC de l'iPhone) : vous voyez la copie allégée de Drive, floue tant que Drive n'a pas fini de la préparer (parfois plusieurs heures après l'envoi), puis réglable en 1080p avec la roue ⚙. L'original, lui, est intact. ${lien}. Pour le lire ici directement : Chrome, ou Edge avec « Extensions vidéo HEVC » (Microsoft Store), ou convertissez la vidéo (voir A-FAIRE).`;
     paintRibbon(); $('lbaside').innerHTML = asideHtml(m);
