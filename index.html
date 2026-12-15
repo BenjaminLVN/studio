@@ -557,12 +557,13 @@ function buildFacets(){
   FACETS = [
     {key:'mark', label:'Sélection', opts: ['★ Favoris','♥ Coups de cœur'], get: m => [m.star && '★ Favoris', m.heart && '♥ Coups de cœur'].filter(Boolean)},
     {key:'status', label:'Statut', opts: ['À taguer','Tagué'], get: m => [m.inbox ? 'À taguer' : 'Tagué']},
-    {key:'seance', label:'Séance', opts: [...new Set(MEDIA.map(m => m.date))].sort((a, b) => (a === HORS) - (b === HORS) || a.localeCompare(b)), get: m => [m.date]},
     {key:'crew', label:'Équipage', opts: [...CUR, AUTRE], get: m => m.crews},
     {key:'allure', label:'Allure', opts: L.allures, get: m => [m.allure]},
     {key:'wind', label:'Force du vent', opts: L.vents, get: m => [m.wind]},
     {key:'man', label:'Situations', opts: L.mans, get: m => m.mans},
-    {key:'type', label:'Type', opts: ['Photo','Vidéo'], get: m => [m.type]}
+    {key:'type', label:'Type', opts: ['Photo','Vidéo'], get: m => [m.type]},
+    /* les dates en dernier : c'est le critère le moins utile (demande du 15/12) */
+    {key:'seance', label:'Séance', opts: [...new Set(MEDIA.map(m => m.date))].sort((a, b) => (a === HORS) - (b === HORS) || a.localeCompare(b)), get: m => [m.date]}
   ];
   FACETS.forEach(f => state[f.key] = state[f.key] || new Set());
 }
