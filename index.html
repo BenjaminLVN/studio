@@ -176,7 +176,7 @@ span.mk{opacity:1;cursor:default}.mk:disabled{cursor:default}
 .lb .scroller.wide img{max-width:none;max-height:none;width:100%;height:auto;cursor:zoom-out}
 .lb .vwrap{width:100%;max-width:1100px;display:flex;flex-direction:column;gap:8px;margin-top:36px}
 .lb .vwrap video{width:100%;max-height:calc(100vh - 160px);background:#000;border-radius:4px;display:block}
-.lb .vwrap iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:4px;background:#000}
+.lb .vwrap iframe{width:100%;aspect-ratio:16/9;min-height:320px;border:0;border-radius:4px;background:#000}
 .ribbon{position:relative;height:28px;background:rgba(255,255,255,.12);border-radius:4px;cursor:pointer}
 .ribbon .lab{position:absolute;left:8px;top:6px;font-size:12px;color:rgba(255,255,255,.55);pointer-events:none}
 .ribbon .ph{position:absolute;top:0;bottom:0;width:2px;background:#fff;pointer-events:none;left:0}
@@ -210,6 +210,11 @@ span.mk{opacity:1;cursor:default}.mk:disabled{cursor:default}
   .lb .vwrap{margin-top:0}
   .lb .vwrap video{max-height:calc(72dvh - 90px)}
   .lb.full .vwrap video{max-height:calc(100dvh - 100px)}
+  /* Lecteur Drive sur téléphone (Benjamin, 15/12) : en 16/9 sur la largeur d'un téléphone (≈ 200 px de haut), le
+     lecteur de Drive n'a pas la place de ses commandes : barre en haut, image assombrie, bouton de lecture coupé en
+     bas. Plus haut, il centre l'image et son bouton de lecture. */
+  .lb .vwrap iframe{aspect-ratio:auto;height:clamp(320px,100vw,calc(72dvh - 90px));min-height:0}
+  .lb.full .vwrap iframe{height:calc(100dvh - 120px)}
 }
 .btn{border:0;border-radius:6px;padding:9px 14px;font-weight:600}
 .btn.p{background:var(--accent);color:var(--accent-ink)}
@@ -543,7 +548,7 @@ const color = n => { const i = CUR.indexOf(n); return i < 0 ? '#9aa5a8' : PALETT
 const crewName = (n, long) => CUR.includes(n) || n === AUTRE ? esc(n) : `<span class="old">${esc(n)}${long && D.crewSeason[n] ? ' · saison ' + esc(D.crewSeason[n]) : ''}</span>`;
 const thumb = (m, w) => THUMBS[m.id] ? THUMBS[m.id].replace(/=s\d+$/, '=s' + w) : `${DRV}/thumbnail?id=${m.id}&sz=w${w}`;
 
-const VERSION = '06-12 relances'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
+const VERSION = '15-12 drive tel'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
 let FACETS = [], state = {q:'', grp:'seance'};
 const selected = new Set();
 let selAnchor = '';
@@ -950,7 +955,7 @@ function wireVideo(m, essai){
     const encore = `<button class="btn s" data-direct="${m.id}" style="padding:3px 10px;margin-left:6px">Réessayer le lecteur direct</button>`;
     delete $('vnote').dataset.choix;
     $('vnote').innerHTML = pourquoi === 'choisi'
-      ? `Lecteur Drive, en qualité réduite. ${encore} ${lien}.`
+      ? `Lecteur Drive, en qualité réduite : touchez l'image pour lancer la lecture (elle reste un peu sombre tant que la vidéo est à l'arrêt). ${encore} ${lien}.`
       : `Ce navigateur ne lit pas l'original (format HEVC de l'iPhone) : vous voyez la copie allégée de Drive, floue tant que Drive n'a pas fini de la préparer (parfois plusieurs heures après l'envoi), puis réglable en 1080p avec la roue ⚙. L'original, lui, est intact. ${lien}. Pour le lire ici directement : Chrome, ou Edge avec « Extensions vidéo HEVC » (Microsoft Store), ou convertissez la vidéo (voir A-FAIRE).`;
     paintRibbon(); $('lbaside').innerHTML = asideHtml(m);
   }
