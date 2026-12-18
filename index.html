@@ -548,7 +548,7 @@ const color = n => { const i = CUR.indexOf(n); return i < 0 ? '#9aa5a8' : PALETT
 const crewName = (n, long) => CUR.includes(n) || n === AUTRE ? esc(n) : `<span class="old">${esc(n)}${long && D.crewSeason[n] ? ' · saison ' + esc(D.crewSeason[n]) : ''}</span>`;
 const thumb = (m, w) => THUMBS[m.id] ? THUMBS[m.id].replace(/=s\d+$/, '=s' + w) : `${DRV}/thumbnail?id=${m.id}&sz=w${w}`;
 
-const VERSION = '15-12 drive tel'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
+const VERSION = '18-12 suppr drive'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
 let FACETS = [], state = {q:'', grp:'seance'};
 const selected = new Set();
 let selAnchor = '';
@@ -1097,12 +1097,12 @@ document.addEventListener('click', async e => {
   if (d.selgroup) { current.filter(m => m.date === d.selgroup).forEach(m => selected.add(m.id)); renderResults(); renderSelbar(); return; }
   if (d.delsel) {
     const n = selected.size;
-    if (!confirm(`Supprimer ${n} média${n > 1 ? 's' : ''} ? Ils vont dans la Corbeille du Studio, d'où vous pouvez les restaurer pendant 15 jours.`)) return;
+    if (!confirm(`Supprimer ${n} média${n > 1 ? 's' : ''} ? ${n > 1 ? 'Les fichiers partent' : 'Le fichier part'} aussi à la corbeille du Google Drive (récupérable${n > 1 ? 's' : ''} 30 jours depuis le Drive) ; tags et commentaires sont effacés.`)) return;
     t.disabled = true; t.textContent = 'Suppression…';
     try {
-      load(await run('supprimerMedia', [...selected]));
+      load(await run('supprimerDefinitivement', [...selected]));
       selected.clear(); lbIdx = -1; renderLb(); renderAll();
-      toast(`${n} média${n > 1 ? 's' : ''} mis à la corbeille (restaurable${n > 1 ? 's' : ''} 15 jours).`);
+      toast(`${n} média${n > 1 ? 's' : ''} supprimé${n > 1 ? 's' : ''}, aussi dans le Drive.`);
     } catch (err) { t.disabled = false; t.textContent = 'Supprimer'; toast(err.message); }
     return;
   }
@@ -1158,11 +1158,11 @@ document.addEventListener('click', async e => {
     return;
   }
   if (d.mdel) {
-    if (!confirm('Supprimer ce média ? Il va dans la Corbeille du Studio, d\'où vous pouvez le restaurer pendant 15 jours.')) return;
+    if (!confirm('Supprimer ce média ? Le fichier part aussi à la corbeille du Google Drive (récupérable 30 jours depuis le Drive) ; ses tags et commentaires sont effacés.')) return;
     t.disabled = true; t.textContent = 'Suppression…';
     try {
-      load(await run('supprimerMedia', d.mdel));
-      lbIdx = -1; renderLb(); selected.delete(d.mdel); renderAll(); toast('Média mis à la corbeille (restaurable 15 jours).');
+      load(await run('supprimerDefinitivement', [d.mdel]));
+      lbIdx = -1; renderLb(); selected.delete(d.mdel); renderAll(); toast('Média supprimé, aussi dans le Drive.');
     } catch (err) { t.disabled = false; t.textContent = 'Supprimer ce média'; toast(err.message); }
     return;
   }
