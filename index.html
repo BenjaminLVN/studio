@@ -170,6 +170,7 @@ span.mk{opacity:1;cursor:default}.mk:disabled{cursor:default}
 .lb .tools{position:absolute;top:10px;right:10px;left:10px;display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;z-index:3;pointer-events:none}
 .lb .tools button{pointer-events:auto;border:0;border-radius:6px;background:rgba(255,255,255,.16);color:#fff;padding:6px 10px;font-size:13px;font-weight:600}
 .lb .tools button[aria-pressed="true"]{background:rgba(255,255,255,.88);color:#0f2a36}
+.lb .tools a.todrive{pointer-events:auto;border-radius:6px;background:#1a73e8;color:#fff;padding:6px 10px;font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}
 .lb .scroller{position:absolute;inset:52px 56px 16px;overflow:auto;display:grid;place-items:center;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .lb .scroller img{max-width:100%;max-height:100%;display:block;border-radius:4px;cursor:zoom-in}
 .lb .scroller.wide{display:block}
@@ -379,6 +380,9 @@ a{color:var(--marque)}
 .lb .nav:hover{background:rgba(255,255,255,.26)}
 .lb .tools button{border-radius:999px;padding:8px 14px;background:rgba(255,255,255,.14);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .lb .tools button:hover{background:rgba(255,255,255,.24)}
+.lb .tools a.todrive{border-radius:999px;padding:8px 14px}
+.lb .tools .gauche{margin-right:auto}
+.lb .tools a.todrive:hover{background:#1765cc}
 .lb .tools button[aria-pressed="true"]{background:#fff;color:#0b1a2a}
 .lb aside{background:var(--bg);gap:12px;padding:18px}
 .lb aside h2{font-family:var(--f-display);font-weight:700;letter-spacing:0;font-size:22px;text-transform:none}
@@ -548,7 +552,7 @@ const color = n => { const i = CUR.indexOf(n); return i < 0 ? '#9aa5a8' : PALETT
 const crewName = (n, long) => CUR.includes(n) || n === AUTRE ? esc(n) : `<span class="old">${esc(n)}${long && D.crewSeason[n] ? ' · saison ' + esc(D.crewSeason[n]) : ''}</span>`;
 const thumb = (m, w) => THUMBS[m.id] ? THUMBS[m.id].replace(/=s\d+$/, '=s' + w) : `${DRV}/thumbnail?id=${m.id}&sz=w${w}`;
 
-const VERSION = '18-12 relais'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
+const VERSION = '18-12 relais drive'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
 let FACETS = [], state = {q:'', grp:'seance'};
 const selected = new Set();
 let selAnchor = '';
@@ -727,7 +731,10 @@ function rechargerVideo(m){
   vid = $('lbv'); wireVideo(m, 1);
 }
 function stageHtml(m){
-  const tools = `<div class="tools">${m.type === 'Photo' ? `<button data-lbwide="1" aria-pressed="false">Pleine largeur</button>` : ''}
+  /* Ouvrir dans Drive (Benjamin, 18/12) : dès l'ouverture d'une vidéo, sans attendre le lecteur, pour passer tout de
+     suite à Drive (ou à son appli sur téléphone) quand le réseau est faible. Le lecteur direct s'arrête au clic.
+     Les deux choix sont proposés à chaque fois (Benjamin, 18/12) : Drive à part, ou le lecteur Drive dans le Studio. */
+  const tools = `<div class="tools">${m.type === 'Vidéo' ? `<a class="todrive${m.hd || !(D.tok || D.key) ? ' gauche' : ''}" data-ouvdrive="${m.id}" href="${DRV}/file/d/${m.id}/view" target="_blank" rel="noopener" title="Ouvrir la vidéo dans Google Drive (utile quand le réseau est faible)">Ouvrir dans Drive ↗</a>${m.hd || !(D.tok || D.key) ? '' : `<button class="gauche" data-drive="${m.id}" title="Lire avec le lecteur Drive dans le Studio (qualité réduite)">Lecteur Drive</button>`}` : ''}${m.type === 'Photo' ? `<button data-lbwide="1" aria-pressed="false">Pleine largeur</button>` : ''}
       <button data-lbside="1" aria-pressed="true">${m.type === 'Vidéo' ? 'Commentaires' : 'Infos et commentaires'}</button>
       <button data-lbfull="1" aria-pressed="false">Plein écran</button><button data-lbclose="1" aria-label="Fermer">✕</button></div>`;
   const nav = `<button class="nav prev" data-lbnav="-1" aria-label="Précédent">‹</button><button class="nav next" data-lbnav="1" aria-label="Suivant">›</button>`;
@@ -844,6 +851,15 @@ function stopVideo(){
   clearTimeout(relance.t); relance.t = 0;
   document.querySelectorAll('#lb video').forEach(v => { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} });
 }
+/* « Ouvrir dans Drive » : la lecture directe s'arrête pour laisser le réseau à Drive ; on peut la relancer au retour */
+function versDriveExterne(){
+  const m = current[lbIdx]; if (!m || !$('vwrap') || !$('vwrap').querySelector('video')) return;
+  stopVideo(); vid = null; paintRibbon();
+  const n = $('vnote'); if (!n) return;
+  n.dataset.choix = '1';
+  n.innerHTML = `Vidéo ouverte dans Drive : la lecture ici est arrêtée pour ne pas partager le réseau.`
+    + ` <button class="btn s" data-direct="${m.id}" style="padding:3px 10px;margin-left:6px">Relancer ici en pleine qualité</button>`;
+}
 function renderLb(){
   cEdit = '';
   const lb = $('lb');
@@ -945,7 +961,8 @@ function wireVideo(m, essai){
       ? `La vidéo n'arrive pas : nouvel essai en pleine qualité dans ${s} s.`
       : `Drive fait patienter (plusieurs vidéos lues à la suite${raison ? ', ' + esc(raison) : ''}) : nouvel essai en pleine qualité dans ${s} s.`)
       + ` <button class="btn s" data-direct="${m.id}" style="padding:3px 10px;margin-left:6px">Réessayer maintenant</button>`
-      + ` <button class="btn s" data-drive="${m.id}" style="padding:3px 10px;margin-left:6px">Lecteur Drive (qualité réduite)</button>`;
+      + ` <button class="btn s" data-drive="${m.id}" style="padding:3px 10px;margin-left:6px">Lecteur Drive (qualité réduite)</button>`
+      + ` <a class="btn s" data-ouvdrive="${m.id}" href="${DRV}/file/d/${m.id}/view" target="_blank" rel="noopener" style="padding:3px 10px;margin-left:6px;text-decoration:none;color:inherit">Ouvrir dans Drive ↗</a>`;
   }
   function proposer(pourquoi, raison){
     /* la vidéo reste en pleine qualité ; si elle finit par démarrer, le message s'efface (loadedmetadata) */
@@ -958,7 +975,8 @@ function wireVideo(m, essai){
       ? 'Drive ne trouve pas cette vidéo en partage (envoyée il y a peu et pas encore rangée ?). Réessayez dans un quart d\'heure, ou :'
       : 'Drive ne donne pas la vidéo en pleine qualité pour l\'instant (blocage passager' + (raison ? ', ' + esc(raison) : '') + '). Réessayez dans quelques minutes, ou :')
       + ` <button class="btn s" data-direct="${m.id}" style="padding:3px 10px;margin-left:6px">Réessayer en pleine qualité</button>`
-      + ` <button class="btn s" data-drive="${m.id}" style="padding:3px 10px;margin-left:6px">Lecteur Drive (qualité réduite)</button>`;
+      + ` <button class="btn s" data-drive="${m.id}" style="padding:3px 10px;margin-left:6px">Lecteur Drive (qualité réduite)</button>`
+      + ` <a class="btn s" data-ouvdrive="${m.id}" href="${DRV}/file/d/${m.id}/view" target="_blank" rel="noopener" style="padding:3px 10px;margin-left:6px;text-decoration:none;color:inherit">Ouvrir dans Drive ↗</a>`;
   }
   function fallback(pourquoi){
     /* format non lu par ce navigateur (ex. .MOV HEVC sur Windows) ou accès refusé : lecteur Drive, sans synchronisation */
@@ -1046,6 +1064,7 @@ document.addEventListener('click', async e => {
   }
   if (e.target.dataset && e.target.dataset.zoom) { lbWide = !lbWide; lbClasses(); return; }
   if (e.target.id === 'ribbon' && vid && vid.duration) { const r = e.target.getBoundingClientRect(); vid.currentTime = (e.clientX - r.left) / r.width * vid.duration; return; }
+  if (e.target.closest('[data-ouvdrive]')) { versDriveExterne(); return; } /* le lien s'ouvre lui-même dans Drive */
   const t = e.target.closest('button'); if (!t) { if (e.target.id === 'tagpanel') { tagDraft = null; renderTag(); } return; }
   const d = t.dataset;
   if (t.id === 'ftoggle') { const f = $('filters'); f.classList.toggle('collapsed'); t.setAttribute('aria-expanded', !f.classList.contains('collapsed')); return; }
