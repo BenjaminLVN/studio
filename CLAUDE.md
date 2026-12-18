@@ -83,6 +83,14 @@ ce qui est pour le coureur (son équipage, ou son prénom dans « Coureurs ») e
 de la réponse de getData, les noms des champs ci-dessus, le libellé « Hors dates », ou le paramètre `?media=`. Détail :
 `apps/studio/LISEZMOI.md` du QG, partie « Les News du coureur ».
 
+## Relais vidéo du QG (18/12)
+
+Lue en direct, Drive fait patienter un téléphone qui enchaîne les vidéos (qualité Google au bout de 3). Dans le QG, le
+Studio lit d'abord par `GET /api/studio/video/<id>` du QG (`RELAIS`, rempli par une retouche du mode intégré ; vide ici,
+le Studio seul lit Drive en direct) ; le QG lit Drive avec la clé de getData et la garde en cache Cloudflare (gratuit).
+Relais en échec pour une vidéo : lecture directe aussitôt (`relaisKO`), relances comprises ; « Réessayer » rend sa
+chance au relais. **À reporter côté QG** si `videoSrc`, `let RELAIS = '';` ou le champ `key` de getData changent.
+
 ## Où lire le reste
 
 - Le studio dans le QG (mode intégré, contrat, vidéo, cadre) : `apps/studio/LISEZMOI.md` du dépôt QG.

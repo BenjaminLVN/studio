@@ -548,7 +548,7 @@ const color = n => { const i = CUR.indexOf(n); return i < 0 ? '#9aa5a8' : PALETT
 const crewName = (n, long) => CUR.includes(n) || n === AUTRE ? esc(n) : `<span class="old">${esc(n)}${long && D.crewSeason[n] ? ' · saison ' + esc(D.crewSeason[n]) : ''}</span>`;
 const thumb = (m, w) => THUMBS[m.id] ? THUMBS[m.id].replace(/=s\d+$/, '=s' + w) : `${DRV}/thumbnail?id=${m.id}&sz=w${w}`;
 
-const VERSION = '15-12 drive tel'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
+const VERSION = '18-12 relais'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
 let FACETS = [], state = {q:'', grp:'seance'};
 const selected = new Set();
 let selAnchor = '';
@@ -702,7 +702,14 @@ function setFull(on){
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && lbFull) { lbFull = false; lbSide = true; lbClasses(); } });
 /* compte connecté : son jeton. Lien public : la clé API Google, qui lit les fichiers partagés par lien.
    crossorigin : la page Apps Script isole son contenu (COEP) ; sans CORS, le navigateur refuse la vidéo sans rien afficher. */
-function videoSrc(m, viaJeton){ return D.key && !viaJeton ? `${GAPI}/drive/v3/files/${m.id}?alt=media&key=${encodeURIComponent(D.key)}` : D.tok ? `${GAPI}/drive/v3/files/${m.id}?alt=media&access_token=${encodeURIComponent(D.tok)}` : ''; }
+/* Relais vidéo (18/12) : une adresse qui lit la vidéo en pleine qualité à la place du navigateur, essayée d'abord ;
+   vide ici (le Studio seul lit Drive en direct). Le QG la remplit pour son Studio (mode intégré). Si le relais échoue
+   pour une vidéo, on repasse aussitôt par Drive en direct (relaisKO), et « Réessayer » redonne sa chance au relais. */
+let RELAIS = '';
+const relaisKO = new Set();
+const parRelais = v => !!RELAIS && String((v && (v.currentSrc || v.getAttribute('src'))) || '').indexOf(RELAIS) >= 0;
+function videoSrc(m, viaJeton){ if (RELAIS && !viaJeton && !relaisKO.has(m.id)) return RELAIS + encodeURIComponent(m.id);
+  return D.key && !viaJeton ? `${GAPI}/drive/v3/files/${m.id}?alt=media&key=${encodeURIComponent(D.key)}` : D.tok ? `${GAPI}/drive/v3/files/${m.id}?alt=media&access_token=${encodeURIComponent(D.tok)}` : ''; }
 const videoHtml = m => `<video id="lbv" controls playsinline preload="metadata" crossorigin="anonymous" src="${videoSrc(m)}"></video>`;
 /* Relances automatiques en pleine qualité quand Drive fait patienter (plusieurs vidéos à la suite) : 5 s, 15 s, 30 s.
    Compté par vidéo ; remis à zéro dès qu'une vidéo démarre, ou par « Réessayer en pleine qualité ». */
@@ -891,6 +898,12 @@ function wireVideo(m, essai){
     const v = vid, ici = () => $('lb').dataset.id === m.id && vid === v;
     if (!v || !ici() || fini) return;
     clearTimeout(garde); garde = 0;
+    /* le relais n'a pas servi la vidéo : tout de suite Drive en direct, comme avant (relances comprises) */
+    if (parRelais(v) && !relaisKO.has(m.id)) {
+      relaisKO.add(m.id);
+      try { console.info('[Studio] vidéo', m.id, 'relais en échec, lecture directe'); } catch (e) {}
+      v.src = videoSrc(m); v.load(); return;
+    }
     /* refus passager de Drive : on réessaie la clé après une pause, puis (propriétaire et coachs) avec un jeton neuf,
        qui lit aussi un fichier pas encore partagé (ex. encore dans « À trier ») */
     if (essai === 0 && !muet) { essai = 1; await new Promise(r => setTimeout(r, 1500)); if (ici()) { v.src = videoSrc(m); v.load(); } return; }
@@ -1129,7 +1142,7 @@ document.addEventListener('click', async e => {
   if (d.lbclose) { lbIdx = -1; renderLb(); return; }
   if (d.drive) { if (versDrive && $('lb').dataset.id === d.drive) versDrive(); return; } /* choisi par la personne */
   if (d.direct) { /* recharge la vidéo avec le lecteur direct, relances remises à zéro */
-    clearTimeout(relance.t); relance = {id: d.direct, n: 0, t: 0};
+    clearTimeout(relance.t); relance = {id: d.direct, n: 0, t: 0}; relaisKO.delete(d.direct);
     const m = current[lbIdx];
     if (m && m.id === d.direct && $('vwrap') && $('vwrap').querySelector('video')) rechargerVideo(m);
     else { $('lb').dataset.id = ''; renderLb(); }
