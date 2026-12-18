@@ -170,7 +170,7 @@ span.mk{opacity:1;cursor:default}.mk:disabled{cursor:default}
 .lb .tools{position:absolute;top:10px;right:10px;left:10px;display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;z-index:3;pointer-events:none}
 .lb .tools button{pointer-events:auto;border:0;border-radius:6px;background:rgba(255,255,255,.16);color:#fff;padding:6px 10px;font-size:13px;font-weight:600}
 .lb .tools button[aria-pressed="true"]{background:rgba(255,255,255,.88);color:#0f2a36}
-.lb .tools a.todrive{pointer-events:auto;margin-right:auto;border-radius:6px;background:#1a73e8;color:#fff;padding:6px 10px;font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}
+.lb .tools a.todrive{pointer-events:auto;border-radius:6px;background:#1a73e8;color:#fff;padding:6px 10px;font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}
 .lb .scroller{position:absolute;inset:52px 56px 16px;overflow:auto;display:grid;place-items:center;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .lb .scroller img{max-width:100%;max-height:100%;display:block;border-radius:4px;cursor:zoom-in}
 .lb .scroller.wide{display:block}
@@ -381,6 +381,7 @@ a{color:var(--marque)}
 .lb .tools button{border-radius:999px;padding:8px 14px;background:rgba(255,255,255,.14);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .lb .tools button:hover{background:rgba(255,255,255,.24)}
 .lb .tools a.todrive{border-radius:999px;padding:8px 14px}
+.lb .tools .gauche{margin-right:auto}
 .lb .tools a.todrive:hover{background:#1765cc}
 .lb .tools button[aria-pressed="true"]{background:#fff;color:#0b1a2a}
 .lb aside{background:var(--bg);gap:12px;padding:18px}
@@ -724,8 +725,9 @@ function rechargerVideo(m){
 }
 function stageHtml(m){
   /* Ouvrir dans Drive (Benjamin, 18/12) : dès l'ouverture d'une vidéo, sans attendre le lecteur, pour passer tout de
-     suite à Drive (ou à son appli sur téléphone) quand le réseau est faible. Le lecteur direct s'arrête au clic. */
-  const tools = `<div class="tools">${m.type === 'Vidéo' ? `<a class="todrive" data-ouvdrive="${m.id}" href="${DRV}/file/d/${m.id}/view" target="_blank" rel="noopener" title="Ouvrir la vidéo dans Google Drive (utile quand le réseau est faible)">Ouvrir dans Drive ↗</a>` : ''}${m.type === 'Photo' ? `<button data-lbwide="1" aria-pressed="false">Pleine largeur</button>` : ''}
+     suite à Drive (ou à son appli sur téléphone) quand le réseau est faible. Le lecteur direct s'arrête au clic.
+     Les deux choix sont proposés à chaque fois (Benjamin, 18/12) : Drive à part, ou le lecteur Drive dans le Studio. */
+  const tools = `<div class="tools">${m.type === 'Vidéo' ? `<a class="todrive${m.hd || !(D.tok || D.key) ? ' gauche' : ''}" data-ouvdrive="${m.id}" href="${DRV}/file/d/${m.id}/view" target="_blank" rel="noopener" title="Ouvrir la vidéo dans Google Drive (utile quand le réseau est faible)">Ouvrir dans Drive ↗</a>${m.hd || !(D.tok || D.key) ? '' : `<button class="gauche" data-drive="${m.id}" title="Lire avec le lecteur Drive dans le Studio (qualité réduite)">Lecteur Drive</button>`}` : ''}${m.type === 'Photo' ? `<button data-lbwide="1" aria-pressed="false">Pleine largeur</button>` : ''}
       <button data-lbside="1" aria-pressed="true">${m.type === 'Vidéo' ? 'Commentaires' : 'Infos et commentaires'}</button>
       <button data-lbfull="1" aria-pressed="false">Plein écran</button><button data-lbclose="1" aria-label="Fermer">✕</button></div>`;
   const nav = `<button class="nav prev" data-lbnav="-1" aria-label="Précédent">‹</button><button class="nav next" data-lbnav="1" aria-label="Suivant">›</button>`;
@@ -946,7 +948,8 @@ function wireVideo(m, essai){
       ? `La vidéo n'arrive pas : nouvel essai en pleine qualité dans ${s} s.`
       : `Drive fait patienter (plusieurs vidéos lues à la suite${raison ? ', ' + esc(raison) : ''}) : nouvel essai en pleine qualité dans ${s} s.`)
       + ` <button class="btn s" data-direct="${m.id}" style="padding:3px 10px;margin-left:6px">Réessayer maintenant</button>`
-      + ` <button class="btn s" data-drive="${m.id}" style="padding:3px 10px;margin-left:6px">${matchMedia('(max-width:700px)').matches ? 'Ouvrir dans Drive' : 'Lecteur Drive (qualité réduite)'}</button>`;
+      + ` <button class="btn s" data-drive="${m.id}" style="padding:3px 10px;margin-left:6px">Lecteur Drive (qualité réduite)</button>`
+      + ` <a class="btn s" data-ouvdrive="${m.id}" href="${DRV}/file/d/${m.id}/view" target="_blank" rel="noopener" style="padding:3px 10px;margin-left:6px;text-decoration:none;color:inherit">Ouvrir dans Drive ↗</a>`;
   }
   function proposer(pourquoi, raison){
     /* la vidéo reste en pleine qualité ; si elle finit par démarrer, le message s'efface (loadedmetadata) */
@@ -959,7 +962,8 @@ function wireVideo(m, essai){
       ? 'Drive ne trouve pas cette vidéo en partage (envoyée il y a peu et pas encore rangée ?). Réessayez dans un quart d\'heure, ou :'
       : 'Drive ne donne pas la vidéo en pleine qualité pour l\'instant (blocage passager' + (raison ? ', ' + esc(raison) : '') + '). Réessayez dans quelques minutes, ou :')
       + ` <button class="btn s" data-direct="${m.id}" style="padding:3px 10px;margin-left:6px">Réessayer en pleine qualité</button>`
-      + ` <button class="btn s" data-drive="${m.id}" style="padding:3px 10px;margin-left:6px">${matchMedia('(max-width:700px)').matches ? 'Ouvrir dans Drive' : 'Lecteur Drive (qualité réduite)'}</button>`;
+      + ` <button class="btn s" data-drive="${m.id}" style="padding:3px 10px;margin-left:6px">Lecteur Drive (qualité réduite)</button>`
+      + ` <a class="btn s" data-ouvdrive="${m.id}" href="${DRV}/file/d/${m.id}/view" target="_blank" rel="noopener" style="padding:3px 10px;margin-left:6px;text-decoration:none;color:inherit">Ouvrir dans Drive ↗</a>`;
   }
   function fallback(pourquoi){
     /* format non lu par ce navigateur (ex. .MOV HEVC sur Windows) ou accès refusé : lecteur Drive, sans synchronisation */
@@ -1142,13 +1146,7 @@ document.addEventListener('click', async e => {
   }
   if (d.lbnav) { lbIdx = (lbIdx + Number(d.lbnav) + current.length) % current.length; renderLb(); return; }
   if (d.lbclose) { lbIdx = -1; renderLb(); return; }
-  if (d.drive) { /* choisi par la personne */
-    if ($('lb').dataset.id !== d.drive) return;
-    /* téléphone (Benjamin, 18/12) : le lecteur Drive intégré y pose ses commandes en plein milieu de l'image ;
-       on ouvre plutôt la vidéo dans Drive (page ou appli), qui gère seule un réseau faible */
-    if (matchMedia('(max-width:700px)').matches) { window.open(`${DRV}/file/d/${d.drive}/view`, '_blank', 'noopener'); versDriveExterne(); return; }
-    if (versDrive) versDrive(); return;
-  }
+  if (d.drive) { if (versDrive && $('lb').dataset.id === d.drive) versDrive(); return; } /* choisi par la personne */
   if (d.direct) { /* recharge la vidéo avec le lecteur direct, relances remises à zéro */
     clearTimeout(relance.t); relance = {id: d.direct, n: 0, t: 0};
     const m = current[lbIdx];
