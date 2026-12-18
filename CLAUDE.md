@@ -85,11 +85,13 @@ de la réponse de getData, les noms des champs ci-dessus, le libellé « Hors da
 
 ## Relais vidéo du QG (18/12)
 
-Lue en direct, Drive fait patienter un téléphone qui enchaîne les vidéos (qualité Google au bout de 3). Dans le QG, le
-Studio lit d'abord par `GET /api/studio/video/<id>` du QG (`RELAIS`, rempli par une retouche du mode intégré ; vide ici,
-le Studio seul lit Drive en direct) ; le QG lit Drive avec la clé de getData et la garde en cache Cloudflare (gratuit).
-Relais en échec pour une vidéo : lecture directe aussitôt (`relaisKO`), relances comprises ; « Réessayer » rend sa
-chance au relais. **À reporter côté QG** si `videoSrc`, `let RELAIS = '';` ou le champ `key` de getData changent.
+Lue en direct, Drive fait patienter un téléphone qui enchaîne les vidéos (qualité Google au bout de 3). Le Studio lit
+donc d'abord par le relais du QG, `GET /api/studio/video/<id>?cle=<clé publique>` (`RELAIS`) : l'appli seule à
+l'adresse du QG (Benjamin, 18/12 : « Je veux aussi que ça marche dans l'appli » ; sans session, la clé du lien vérifiée
+par getData, CORS ouvert), le Studio du QG sur place (retouche du mode intégré). Le QG lit Drive avec la clé de getData
+et la garde en cache Cloudflare (gratuit). Relais en échec pour une vidéo : lecture directe aussitôt (`relaisKO`),
+relances comprises ; « Réessayer » rend sa chance au relais. **À reporter côté QG** si `videoSrc`, la ligne
+`let RELAIS = …` (cherchée telle quelle par la retouche) ou le champ `key` de getData changent.
 
 ## Où lire le reste
 
