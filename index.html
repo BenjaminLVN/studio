@@ -532,7 +532,11 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;
    le script sans les cookies Google, ce qui marche même quand le navigateur a plusieurs comptes Google connectés. */
 const API = 'https:' + '\/\/script.google.com/macros/s/AKfycbwK18sH_sE9y9MRqldv_cIG_Gep_L1ksQlc86fUtce_KFei6IrIRyJQzPAbzEdG-scW/exec';
 const GESTION = PARAMS.gestion || '';
+/* catalogue gardé sur l'appareil, pas encore remplacé par celui du serveur : lecture seule (voir « ouverture rapide ») */
+const LECTURES = ['getData', 'getThumbs', 'jeton'];
+let provisoire = false;
 const run = (fn, ...a) => {
+  if (provisoire && !LECTURES.includes(fn)) return Promise.reject(new Error('Le catalogue se met encore à jour : réessayez dans quelques secondes.'));
   const q = {fn, args: a, gestion: GESTION, p: fn === 'getData' ? PARAMS : {}};
   if (!API) return new Promise((ok, ko) => google.script.run.withSuccessHandler(ok).withFailureHandler(ko).appel(JSON.stringify(q)));
   return fetch(API, {method: 'POST', credentials: 'omit', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(q)})
@@ -552,7 +556,7 @@ const color = n => { const i = CUR.indexOf(n); return i < 0 ? '#9aa5a8' : PALETT
 const crewName = (n, long) => CUR.includes(n) || n === AUTRE ? esc(n) : `<span class="old">${esc(n)}${long && D.crewSeason[n] ? ' · saison ' + esc(D.crewSeason[n]) : ''}</span>`;
 const thumb = (m, w) => THUMBS[m.id] ? THUMBS[m.id].replace(/=s\d+$/, '=s' + w) : `${DRV}/thumbnail?id=${m.id}&sz=w${w}`;
 
-const VERSION = '18-12 relais drive'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
+const VERSION = '18-12 ouverture rapide'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
 let FACETS = [], state = {q:'', grp:'seance'};
 const selected = new Set();
 let selAnchor = '';
@@ -1331,10 +1335,54 @@ function load(json){
 }
 /* délai dépassé : presque toujours plusieurs comptes Google connectés dans le navigateur */
 const timeout = ms => new Promise((_, ko) => setTimeout(() => ko(new Error(API ? 'Le serveur du Studio ne répond pas. Vérifiez la connexion internet, puis rechargez la page.' : 'Le serveur ne répond pas. Si plusieurs comptes Google sont connectés dans ce navigateur, ouvrez le Studio dans une fenêtre privée avec un seul compte.')), ms));
-(DATA0 ? Promise.resolve(DATA0) : ERR0 ? Promise.reject(new Error('Erreur du serveur : ' + ERR0)) : Promise.race([run('getData', PARAMS.cle), timeout(30000)])).then(json => {
-  load(json); applyParams(PARAMS); renderAll(); ouvrirMedia(PARAMS.media);
-  run('getThumbs', PARAMS.cle).then(t => { THUMBS = JSON.parse(t); document.querySelectorAll('img[data-tid]').forEach(i => { const m = MEDIA.find(x => x.id === i.dataset.tid); if (m && THUMBS[m.id]) i.src = thumb(m, 480); }); }).catch(() => {});
-}).catch(err => { $('results').innerHTML = `<div class="empty">${esc(err.message)}</div>`; $('sub').textContent = ''; });
+/* ---------- ouverture rapide (18/12) : le dernier catalogue reçu, gardé sur l'appareil, s'affiche tout de suite ;
+   le catalogue à jour le remplace dès qu'il arrive. Un seul catalogue gardé, celui du lien en cours (clé ou gestion,
+   jamais écrites en clair : seule leur empreinte sert de nom). Tant qu'il n'est pas à jour, rien ne s'écrit (tags,
+   commentaires…) : run refuse, avec un message, pour ne jamais modifier un média d'après un catalogue périmé. ---------- */
+const CACHE = 'studio-catalogue';
+const empreinte = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0; return h.toString(36); };
+const CLE_CACHE = (PARAMS.cle || GESTION) && !DATA0 && !ERR0 ? empreinte((PARAMS.cle || '') + '|' + GESTION) : '';
+const lireCache = () => { try { const o = JSON.parse(localStorage.getItem(CACHE) || 'null'); return o && o.k === CLE_CACHE && typeof o.json === 'string' ? o : null; } catch (e) { return null; } };
+/* le jeton Google (tok) ne se garde jamais : il est retiré avant d'écrire, et la comparaison se fait sans lui */
+const sansJeton = json => { try { const o = JSON.parse(json); if (!o.tok) return json; o.tok = ''; return JSON.stringify(o); } catch (e) { return json; } };
+const garderCache = json => { if (!CLE_CACHE) return; try { localStorage.setItem(CACHE, JSON.stringify({k: CLE_CACHE, t: Date.now(), json})); } catch (e) { try { localStorage.removeItem(CACHE); } catch (e2) {} } };
+const ilYa = t => { const mn = Math.round((Date.now() - t) / 60000); return mn < 1 ? 'à l\'instant' : mn < 60 ? 'il y a ' + mn + ' min' : mn < 1440 ? 'il y a ' + Math.round(mn / 60) + ' h' : 'le ' + new Date(t).toLocaleDateString('fr-FR', {day:'numeric', month:'short'}); };
+function majThumbs(){ document.querySelectorAll('img[data-tid]').forEach(i => { const m = MEDIA.find(x => x.id === i.dataset.tid); if (m && THUMBS[m.id]) i.src = thumb(m, 480); }); }
+/* le catalogue à jour arrive alors que l'ancien est affiché : mêmes filtres, même sélection, la visionneuse reste ouverte */
+function remplacer(json){
+  const ouvert = $('lb').hidden ? '' : $('lb').dataset.id;
+  load(json);
+  [...selected].forEach(id => { if (!MEDIA.some(m => m.id === id)) selected.delete(id); });
+  renderAll();
+  if (!ouvert) return;
+  let i = current.findIndex(m => m.id === ouvert);
+  if (i < 0) { const m = MEDIA.find(x => x.id === ouvert); if (m) { current.push(m); i = current.length - 1; } }
+  lbIdx = i; renderLb();
+}
+const enCache = lireCache();
+if (enCache) {
+  try {
+    provisoire = true;
+    load(enCache.json); applyParams(PARAMS); renderAll(); ouvrirMedia(PARAMS.media);
+    $('sub').textContent += ' · mise à jour…';
+  } catch (e) { provisoire = false; D = null; MEDIA = []; }
+}
+const vuCache = !!D;
+const frais = DATA0 ? Promise.resolve(DATA0) : ERR0 ? Promise.reject(new Error('Erreur du serveur : ' + ERR0)) : Promise.race([run('getData', PARAMS.cle), timeout(30000)]);
+/* les vignettes se demandent en même temps que le catalogue, plus après lui */
+const vignettes = run('getThumbs', PARAMS.cle).then(t => { THUMBS = JSON.parse(t); if (D) majThumbs(); }).catch(() => {});
+frais.then(json => {
+  provisoire = false;
+  const garde = sansJeton(json);
+  garderCache(garde);
+  if (vuCache && garde === enCache.json) { D.tok = JSON.parse(json).tok || ''; $('sub').textContent = $('sub').textContent.replace(' · mise à jour…', ''); }
+  else if (vuCache) remplacer(json);
+  else { load(json); applyParams(PARAMS); renderAll(); ouvrirMedia(PARAMS.media); }
+  vignettes.then(() => { if (Object.keys(THUMBS).length) majThumbs(); });
+}).catch(err => {
+  if (vuCache) { $('sub').textContent = $('sub').textContent.replace(' · mise à jour…', '') + ' · catalogue reçu ' + ilYa(enCache.t); toast('Pas de réponse du serveur : le dernier catalogue reçu reste affiché. Rechargez la page pour réessayer.'); return; }
+  $('results').innerHTML = `<div class="empty">${esc(err.message)}</div>`; $('sub').textContent = '';
+});
 })();
 </script>
 </body>
