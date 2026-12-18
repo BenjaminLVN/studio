@@ -710,13 +710,14 @@ function setFull(on){
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && lbFull) { lbFull = false; lbSide = true; lbClasses(); } });
 /* compte connecté : son jeton. Lien public : la clé API Google, qui lit les fichiers partagés par lien.
    crossorigin : la page Apps Script isole son contenu (COEP) ; sans CORS, le navigateur refuse la vidéo sans rien afficher. */
-/* Relais vidéo (18/12) : une adresse qui lit la vidéo en pleine qualité à la place du navigateur, essayée d'abord ;
-   vide ici (le Studio seul lit Drive en direct). Le QG la remplit pour son Studio (mode intégré). Si le relais échoue
+/* Relais vidéo du QG (18/12) : le QG lit la vidéo chez Drive à la place du téléphone, en pleine qualité (Drive fait
+   patienter un téléphone qui enchaîne les vidéos). Essayé d'abord, avec la clé publique du lien (le relais ne sert que
+   les vidéos de ce catalogue) ; dans le QG, la même adresse sur place (retouche du mode intégré). Si le relais échoue
    pour une vidéo, on repasse aussitôt par Drive en direct (relaisKO), et « Réessayer » redonne sa chance au relais. */
-let RELAIS = '';
+let RELAIS = PARAMS.cle ? 'https:' + '\/\/qg-du-centre.pages.dev/api/studio/video/' : '';
 const relaisKO = new Set();
 const parRelais = v => !!RELAIS && String((v && (v.currentSrc || v.getAttribute('src'))) || '').indexOf(RELAIS) >= 0;
-function videoSrc(m, viaJeton){ if (RELAIS && !viaJeton && !relaisKO.has(m.id)) return RELAIS + encodeURIComponent(m.id);
+function videoSrc(m, viaJeton){ if (RELAIS && !viaJeton && !relaisKO.has(m.id)) return RELAIS + encodeURIComponent(m.id) + (PARAMS.cle ? '?cle=' + encodeURIComponent(PARAMS.cle) : '');
   return D.key && !viaJeton ? `${GAPI}/drive/v3/files/${m.id}?alt=media&key=${encodeURIComponent(D.key)}` : D.tok ? `${GAPI}/drive/v3/files/${m.id}?alt=media&access_token=${encodeURIComponent(D.tok)}` : ''; }
 const videoHtml = m => `<video id="lbv" controls playsinline preload="metadata" crossorigin="anonymous" src="${videoSrc(m)}"></video>`;
 /* Relances automatiques en pleine qualité quand Drive fait patienter (plusieurs vidéos à la suite) : 5 s, 15 s, 30 s.
