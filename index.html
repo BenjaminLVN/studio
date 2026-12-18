@@ -946,7 +946,7 @@ function wireVideo(m, essai){
       ? `La vidéo n'arrive pas : nouvel essai en pleine qualité dans ${s} s.`
       : `Drive fait patienter (plusieurs vidéos lues à la suite${raison ? ', ' + esc(raison) : ''}) : nouvel essai en pleine qualité dans ${s} s.`)
       + ` <button class="btn s" data-direct="${m.id}" style="padding:3px 10px;margin-left:6px">Réessayer maintenant</button>`
-      + ` <button class="btn s" data-drive="${m.id}" style="padding:3px 10px;margin-left:6px">Lecteur Drive (qualité réduite)</button>`;
+      + ` <button class="btn s" data-drive="${m.id}" style="padding:3px 10px;margin-left:6px">${matchMedia('(max-width:700px)').matches ? 'Ouvrir dans Drive' : 'Lecteur Drive (qualité réduite)'}</button>`;
   }
   function proposer(pourquoi, raison){
     /* la vidéo reste en pleine qualité ; si elle finit par démarrer, le message s'efface (loadedmetadata) */
@@ -959,7 +959,7 @@ function wireVideo(m, essai){
       ? 'Drive ne trouve pas cette vidéo en partage (envoyée il y a peu et pas encore rangée ?). Réessayez dans un quart d\'heure, ou :'
       : 'Drive ne donne pas la vidéo en pleine qualité pour l\'instant (blocage passager' + (raison ? ', ' + esc(raison) : '') + '). Réessayez dans quelques minutes, ou :')
       + ` <button class="btn s" data-direct="${m.id}" style="padding:3px 10px;margin-left:6px">Réessayer en pleine qualité</button>`
-      + ` <button class="btn s" data-drive="${m.id}" style="padding:3px 10px;margin-left:6px">Lecteur Drive (qualité réduite)</button>`;
+      + ` <button class="btn s" data-drive="${m.id}" style="padding:3px 10px;margin-left:6px">${matchMedia('(max-width:700px)').matches ? 'Ouvrir dans Drive' : 'Lecteur Drive (qualité réduite)'}</button>`;
   }
   function fallback(pourquoi){
     /* format non lu par ce navigateur (ex. .MOV HEVC sur Windows) ou accès refusé : lecteur Drive, sans synchronisation */
@@ -1142,7 +1142,13 @@ document.addEventListener('click', async e => {
   }
   if (d.lbnav) { lbIdx = (lbIdx + Number(d.lbnav) + current.length) % current.length; renderLb(); return; }
   if (d.lbclose) { lbIdx = -1; renderLb(); return; }
-  if (d.drive) { if (versDrive && $('lb').dataset.id === d.drive) versDrive(); return; } /* choisi par la personne */
+  if (d.drive) { /* choisi par la personne */
+    if ($('lb').dataset.id !== d.drive) return;
+    /* téléphone (Benjamin, 18/12) : le lecteur Drive intégré y pose ses commandes en plein milieu de l'image ;
+       on ouvre plutôt la vidéo dans Drive (page ou appli), qui gère seule un réseau faible */
+    if (matchMedia('(max-width:700px)').matches) { window.open(`${DRV}/file/d/${d.drive}/view`, '_blank', 'noopener'); versDriveExterne(); return; }
+    if (versDrive) versDrive(); return;
+  }
   if (d.direct) { /* recharge la vidéo avec le lecteur direct, relances remises à zéro */
     clearTimeout(relance.t); relance = {id: d.direct, n: 0, t: 0};
     const m = current[lbIdx];
