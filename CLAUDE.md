@@ -64,7 +64,7 @@ Règle commune des applis reliées (demandée par Benjamin le 20/11, DECISIONS 3
 ## Liens et filtres dans l'adresse (21/11)
 
 - `?media=<id>` ouvre un média ; le bouton « Copier le lien » de la visionneuse le donne (clé publique seule, jamais
-  la clé de gestion). `?selection=favoris` (★) ou `coeur` et `?allure=` filtrent au départ, comme `vent`, `theme`,
+  la clé de gestion). `?selection=favoris` ou `references` (★, appelée « Référence » depuis le 19/12, ex-« Favori » ; filtre « ★ Références », valeur suivie par `site/entrainement/choix-studio.js` du QG) ou `coeur` et `?allure=` filtrent au départ, comme `vent`, `theme`,
   `equipage`, `date`, `type`.
 - Côté QG : la prépa de nav choisit ses vidéos de référence dans le Studio intégré (message `etat`, champ `choix`, une
   retouche du mode intégré), et le lien d'une vidéo y est `/le-studio/?media=<id>`. Détail : `apps/studio/LISEZMOI.md`

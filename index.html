@@ -574,14 +574,14 @@ const color = n => { const i = CUR.indexOf(n); return i < 0 ? '#9aa5a8' : PALETT
 const crewName = (n, long) => CUR.includes(n) || n === AUTRE ? esc(n) : `<span class="old">${esc(n)}${long && D.crewSeason[n] ? ' · saison ' + esc(D.crewSeason[n]) : ''}</span>`;
 const thumb = (m, w) => THUMBS[m.id] ? THUMBS[m.id].replace(/=s\d+$/, '=s' + w) : `${DRV}/thumbnail?id=${m.id}&sz=w${w}`;
 
-const VERSION = '19-12 reference'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
+const VERSION = '19-12 references'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
 let FACETS = [], state = {q:'', grp:'seance'};
 const selected = new Set();
 let selAnchor = '';
 function buildFacets(){
   const L = D.lists;
   FACETS = [
-    {key:'mark', label:'Sélection', opts: ['★ Favoris','♥ Coups de cœur'], get: m => [m.star && '★ Favoris', m.heart && '♥ Coups de cœur'].filter(Boolean)},
+    {key:'mark', label:'Sélection', opts: ['★ Références','♥ Coups de cœur'], get: m => [m.star && '★ Références', m.heart && '♥ Coups de cœur'].filter(Boolean)},
     {key:'status', label:'Statut', opts: ['À taguer','Tagué'], get: m => [m.inbox ? 'À taguer' : 'Tagué']},
     {key:'crew', label:'Équipage', opts: [...CUR, AUTRE], get: m => m.crews},
     {key:'allure', label:'Allure', opts: L.allures, get: m => [m.allure]},
@@ -634,7 +634,7 @@ function marks(m, big){
   const one = (k, ic, lab) => D.me.owner
     ? `<button class="mk ${k}" data-mark="${k}" data-id="${m.id}" aria-pressed="${!!m[k]}" aria-label="${lab}" title="${lab}"${big ? ' style="font-size:20px"' : ''}>${ic}</button>`
     : (m[k] ? `<span class="mk ${k}" aria-pressed="true" title="${lab}">${ic}</span>` : '');
-  return one('star', '★', 'Favori') + one('heart', '♥', 'Coup de cœur');
+  return one('star', '★', 'Référence') + one('heart', '♥', 'Coup de cœur');
 }
 /* « Autre » laisse la place aux noms tapés à l'ouverture de la vidéo */
 const crewsLabel = m => [...m.crews.filter(c => !(c === AUTRE && m.riders)).map(c => crewName(c)), m.riders && esc(m.riders)].filter(Boolean).join(' + ');
@@ -765,9 +765,9 @@ function stageHtml(m){
       <button data-lbfull="1" aria-pressed="false">Plein écran</button><button data-lbclose="1" aria-label="Fermer">✕</button></div>`;
   const nav = `<button class="nav prev" data-lbnav="-1" aria-label="Précédent">‹</button><button class="nav next" data-lbnav="1" aria-label="Suivant">›</button>`;
   /* Référence et Coup de cœur dans le lecteur (Benjamin, 19/12 : « pour gagner du temps ») : le propriétaire coche
-     sans ouvrir « Infos et téléchargement ». Référence = l'étoile (filtre « ★ Favoris », vidéos de référence du QG). */
+     sans ouvrir « Infos et téléchargement ». Référence = l'étoile (ex-« Favori », renommée le 19/12 à la demande de Benjamin). */
   const mk = (k, ic, lab, t) => `<button data-mark="${k}" data-id="${m.id}" aria-pressed="${!!m[k]}" title="${t}">${ic} ${lab}</button>`;
-  const lbm = D.me.owner ? `<div class="lbmarks">${mk('star', '★', 'Référence', 'Favori : vidéo de référence (filtre ★ Favoris)')}${mk('heart', '♥', 'Coup de cœur', 'Coup de cœur')}</div>` : '';
+  const lbm = D.me.owner ? `<div class="lbmarks">${mk('star', '★', 'Référence', 'Vidéo de référence (filtre ★ Références)')}${mk('heart', '♥', 'Coup de cœur', 'Coup de cœur')}</div>` : '';
   if (m.type !== 'Vidéo') return tools + `<div class="scroller"><img src="${thumb(m, 2400)}" alt="${esc(m.file)}" data-zoom="1"></div>` + nav + lbm;
   const player = m.hd || !(D.tok || D.key)
     ? `<iframe src="${esc(m.hd || `${DRV}/file/d/${m.id}/preview`)}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`
@@ -1303,8 +1303,8 @@ function applyParams(p){
   const notes = [], norm = s => String(s).replace(/\s+/g, '').replace(/[‐-―-]/g, '–');
   if (p.equipage) CUR.includes(p.equipage) ? state.crew.add(p.equipage) : notes.push(`équipage « ${p.equipage} » absent de la saison`);
   if (p.type === 'video') state.type.add('Vidéo'); if (p.type === 'photo') state.type.add('Photo');
-  /* « référence » : l'étoile (Favoris) ; allure : comme les tags (« Près », « Largue »…) */
-  if (p.selection === 'favoris') state.mark.add('★ Favoris'); if (p.selection === 'coeur') state.mark.add('♥ Coups de cœur');
+  /* « référence » : l'étoile (★ Références ; le paramètre garde son nom « favoris » pour les liens déjà donnés) ; allure : comme les tags (« Près », « Largue »…) */
+  if (p.selection === 'favoris' || p.selection === 'references') state.mark.add('★ Références'); if (p.selection === 'coeur') state.mark.add('♥ Coups de cœur');
   if (p.allure) { const a = D.lists.allures.find(x => x.toLowerCase() === String(p.allure).toLowerCase()); a ? state.allure.add(a) : notes.push(`allure « ${p.allure} » non reconnue`); }
   if (p.date === 'hors') p.date = HORS;
   if (p.date) MEDIA.some(m => m.date === p.date) ? state.seance.add(p.date) : notes.push(`aucun média ${duJour(p.date)}`);
