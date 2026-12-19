@@ -90,7 +90,8 @@ donc d'abord par le relais du QG, `GET /api/studio/video/<id>?cle=<clé publique
 l'adresse du QG (Benjamin, 18/12 : « Je veux aussi que ça marche dans l'appli » ; sans session, la clé du lien vérifiée
 par getData, CORS ouvert), le Studio du QG sur place (retouche du mode intégré). Le QG lit Drive avec la clé de getData
 et la garde en cache Cloudflare (gratuit). Relais en échec pour une vidéo : lecture directe aussitôt (`relaisKO`),
-relances comprises ; « Réessayer » rend sa chance au relais. **À reporter côté QG** si `videoSrc`, la ligne
+relances comprises ; « Réessayer » rend sa chance au relais. Depuis le 19/12, la clé du relais est celle du lien, sinon
+`D.cle` (getData la donne au propriétaire : son lien de gestion n'a pas de « cle »). **À reporter côté QG** si `videoSrc`, la ligne
 `let RELAIS = …` (cherchée telle quelle par la retouche) ou le champ `key` de getData changent.
 
 ## Où lire le reste

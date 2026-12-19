@@ -556,7 +556,7 @@ const color = n => { const i = CUR.indexOf(n); return i < 0 ? '#9aa5a8' : PALETT
 const crewName = (n, long) => CUR.includes(n) || n === AUTRE ? esc(n) : `<span class="old">${esc(n)}${long && D.crewSeason[n] ? ' · saison ' + esc(D.crewSeason[n]) : ''}</span>`;
 const thumb = (m, w) => THUMBS[m.id] ? THUMBS[m.id].replace(/=s\d+$/, '=s' + w) : `${DRV}/thumbnail?id=${m.id}&sz=w${w}`;
 
-const VERSION = '18-12 ouverture rapide'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
+const VERSION = '19-12 relais gestion'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
 let FACETS = [], state = {q:'', grp:'seance'};
 const selected = new Set();
 let selAnchor = '';
@@ -714,10 +714,13 @@ document.addEventListener('fullscreenchange', () => { if (!document.fullscreenEl
    patienter un téléphone qui enchaîne les vidéos). Essayé d'abord, avec la clé publique du lien (le relais ne sert que
    les vidéos de ce catalogue) ; dans le QG, la même adresse sur place (retouche du mode intégré). Si le relais échoue
    pour une vidéo, on repasse aussitôt par Drive en direct (relaisKO), et « Réessayer » redonne sa chance au relais. */
-let RELAIS = PARAMS.cle ? 'https:' + '\/\/qg-du-centre.pages.dev/api/studio/video/' : '';
+let RELAIS = 'https:' + '\/\/qg-du-centre.pages.dev/api/studio/video/';
+/* la clé publique : celle du lien, sinon celle que le Studio donne au propriétaire (lien de gestion, sans « cle »,
+   Benjamin le 19/12 : le relais n'était jamais essayé depuis son lien) */
+const cleRelais = () => PARAMS.cle || (D && D.cle) || '';
 const relaisKO = new Set();
 const parRelais = v => !!RELAIS && String((v && (v.currentSrc || v.getAttribute('src'))) || '').indexOf(RELAIS) >= 0;
-function videoSrc(m, viaJeton){ if (RELAIS && !viaJeton && !relaisKO.has(m.id)) return RELAIS + encodeURIComponent(m.id) + (PARAMS.cle ? '?cle=' + encodeURIComponent(PARAMS.cle) : '');
+function videoSrc(m, viaJeton){ if (RELAIS && (cleRelais() || RELAIS.charAt(0) === '/') && !viaJeton && !relaisKO.has(m.id)) return RELAIS + encodeURIComponent(m.id) + (cleRelais() ? '?cle=' + encodeURIComponent(cleRelais()) : '');
   return D.key && !viaJeton ? `${GAPI}/drive/v3/files/${m.id}?alt=media&key=${encodeURIComponent(D.key)}` : D.tok ? `${GAPI}/drive/v3/files/${m.id}?alt=media&access_token=${encodeURIComponent(D.tok)}` : ''; }
 const videoHtml = m => `<video id="lbv" controls playsinline preload="metadata" crossorigin="anonymous" src="${videoSrc(m)}"></video>`;
 /* Relances automatiques en pleine qualité quand Drive fait patienter (plusieurs vidéos à la suite) : 5 s, 15 s, 30 s.
