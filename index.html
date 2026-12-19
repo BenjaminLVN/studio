@@ -489,6 +489,8 @@ header.top .btn,header.top .btn.s,header.top a.btn{background:var(--marine-haute
 .toast{background:var(--marine)}
 .lb .tools button[aria-pressed="true"]{background:#fff;color:var(--marine)}
 .card .trash button.p{background:var(--ciel);color:var(--marine)}
+/* iPhone : un champ en dessous de 16 px fait zoomer la page à la saisie (19/12) */
+@media (hover:none) and (pointer:coarse){input,textarea,select{font-size:16px!important}}
 </style>
 <script>
 /* thème : la barre de résultats devient translucide seulement quand elle colle en haut */
@@ -574,7 +576,7 @@ const color = n => { const i = CUR.indexOf(n); return i < 0 ? '#9aa5a8' : PALETT
 const crewName = (n, long) => CUR.includes(n) || n === AUTRE ? esc(n) : `<span class="old">${esc(n)}${long && D.crewSeason[n] ? ' · saison ' + esc(D.crewSeason[n]) : ''}</span>`;
 const thumb = (m, w) => THUMBS[m.id] ? THUMBS[m.id].replace(/=s\d+$/, '=s' + w) : `${DRV}/thumbnail?id=${m.id}&sz=w${w}`;
 
-const VERSION = '19-12 references'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
+const VERSION = '19-12 sans zoom'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
 let FACETS = [], state = {q:'', grp:'seance'};
 const selected = new Set();
 let selAnchor = '';
