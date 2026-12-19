@@ -171,6 +171,14 @@ span.mk{opacity:1;cursor:default}.mk:disabled{cursor:default}
 .lb .tools button{pointer-events:auto;border:0;border-radius:6px;background:rgba(255,255,255,.16);color:#fff;padding:6px 10px;font-size:13px;font-weight:600}
 .lb .tools button[aria-pressed="true"]{background:rgba(255,255,255,.88);color:#0f2a36}
 .lb .tools a.todrive{pointer-events:auto;border-radius:6px;background:#1a73e8;color:#fff;padding:6px 10px;font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}
+/* Référence et Coup de cœur dans le lecteur (19/12) : en bas, au centre, entre les flèches */
+.lb .lbmarks{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:6px;z-index:3;white-space:nowrap}
+.lb .lbmarks button{border:0;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;padding:9px 13px;font-size:13px;font-weight:600;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.lb .lbmarks button:hover{background:rgba(255,255,255,.24)}
+.lb .lbmarks button[data-mark="star"][aria-pressed="true"]{background:#f5a400;color:#1b1300}
+.lb .lbmarks button[data-mark="heart"][aria-pressed="true"]{background:#ef4d64;color:#fff}
+.lb .stage:has(.lbmarks){padding-bottom:62px}
+.lb .stage:has(.lbmarks) .scroller{bottom:60px}
 .lb .scroller{position:absolute;inset:52px 56px 16px;overflow:auto;display:grid;place-items:center;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .lb .scroller img{max-width:100%;max-height:100%;display:block;border-radius:4px;cursor:zoom-in}
 .lb .scroller.wide{display:block}
@@ -222,6 +230,10 @@ span.mk{opacity:1;cursor:default}.mk:disabled{cursor:default}
   .lb .stage.vstage{height:auto;min-height:72vh;min-height:72dvh;padding:106px 8px 64px}
   .lb.full .stage.vstage,.lb.noside .stage.vstage{min-height:100vh;min-height:100dvh}
   .lb .stage.vstage .nav{top:auto;bottom:10px;transform:none}
+  .lb .stage:has(.lbmarks){padding-bottom:62px}
+  .lb .stage.vstage:has(.lbmarks){padding-bottom:64px}
+  .lb .stage.vstage .lbmarks{bottom:14px}
+  .lb .stage:has(.lbmarks) .scroller{bottom:60px}
 }
 .btn{border:0;border-radius:6px;padding:9px 14px;font-weight:600}
 .btn.p{background:var(--accent);color:var(--accent-ink)}
@@ -562,7 +574,7 @@ const color = n => { const i = CUR.indexOf(n); return i < 0 ? '#9aa5a8' : PALETT
 const crewName = (n, long) => CUR.includes(n) || n === AUTRE ? esc(n) : `<span class="old">${esc(n)}${long && D.crewSeason[n] ? ' · saison ' + esc(D.crewSeason[n]) : ''}</span>`;
 const thumb = (m, w) => THUMBS[m.id] ? THUMBS[m.id].replace(/=s\d+$/, '=s' + w) : `${DRV}/thumbnail?id=${m.id}&sz=w${w}`;
 
-const VERSION = '19-12 lecteur tel'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
+const VERSION = '19-12 reference'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
 let FACETS = [], state = {q:'', grp:'seance'};
 const selected = new Set();
 let selAnchor = '';
@@ -752,11 +764,15 @@ function stageHtml(m){
       <button data-lbside="1" aria-pressed="true">${m.type === 'Vidéo' ? 'Commentaires' : 'Infos et commentaires'}</button>
       <button data-lbfull="1" aria-pressed="false">Plein écran</button><button data-lbclose="1" aria-label="Fermer">✕</button></div>`;
   const nav = `<button class="nav prev" data-lbnav="-1" aria-label="Précédent">‹</button><button class="nav next" data-lbnav="1" aria-label="Suivant">›</button>`;
-  if (m.type !== 'Vidéo') return tools + `<div class="scroller"><img src="${thumb(m, 2400)}" alt="${esc(m.file)}" data-zoom="1"></div>` + nav;
+  /* Référence et Coup de cœur dans le lecteur (Benjamin, 19/12 : « pour gagner du temps ») : le propriétaire coche
+     sans ouvrir « Infos et téléchargement ». Référence = l'étoile (filtre « ★ Favoris », vidéos de référence du QG). */
+  const mk = (k, ic, lab, t) => `<button data-mark="${k}" data-id="${m.id}" aria-pressed="${!!m[k]}" title="${t}">${ic} ${lab}</button>`;
+  const lbm = D.me.owner ? `<div class="lbmarks">${mk('star', '★', 'Référence', 'Favori : vidéo de référence (filtre ★ Favoris)')}${mk('heart', '♥', 'Coup de cœur', 'Coup de cœur')}</div>` : '';
+  if (m.type !== 'Vidéo') return tools + `<div class="scroller"><img src="${thumb(m, 2400)}" alt="${esc(m.file)}" data-zoom="1"></div>` + nav + lbm;
   const player = m.hd || !(D.tok || D.key)
     ? `<iframe src="${esc(m.hd || `${DRV}/file/d/${m.id}/preview`)}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`
     : videoHtml(m);
-  return tools + `<div class="vwrap" id="vwrap">${player}<div class="ribbon" id="ribbon" title="Ruban des commentaires : cliquez pour aller à cet instant"></div><p class="vnote" id="vnote"></p></div>` + nav;
+  return tools + `<div class="vwrap" id="vwrap">${player}<div class="ribbon" id="ribbon" title="Ruban des commentaires : cliquez pour aller à cet instant"></div><p class="vnote" id="vnote"></p></div>` + nav + lbm;
 }
 function ribbonHtml(m){
   const L = commsOf(m.id).filter(c => c.t != null), dur = vid && vid.duration && isFinite(vid.duration) ? vid.duration : 0;
@@ -1097,8 +1113,10 @@ document.addEventListener('click', async e => {
   if (d.mark) {
     if (!D.me.owner) return;
     const m = MEDIA.find(x => x.id === d.id), on = !m[d.mark];
-    m[d.mark] = on; renderAll(); if (!$('lb').hidden) renderLb();
-    try { await run('setMark', m.id, d.mark, on); } catch (err) { m[d.mark] = !on; renderAll(); if (!$('lb').hidden) renderLb(); toast(err.message); }
+    /* la scène du lecteur ne se redessine pas (la vidéo continue) : ses boutons suivent ici */
+    const suivre = () => document.querySelectorAll(`#lb [data-mark="${d.mark}"][data-id="${m.id}"]`).forEach(b => b.setAttribute('aria-pressed', !!m[d.mark]));
+    m[d.mark] = on; renderAll(); if (!$('lb').hidden) renderLb(); suivre();
+    try { await run('setMark', m.id, d.mark, on); } catch (err) { m[d.mark] = !on; renderAll(); if (!$('lb').hidden) renderLb(); suivre(); toast(err.message); }
     return;
   }
   if (d.f) { const s = state[d.f]; s.has(d.v) ? s.delete(d.v) : s.add(d.v); renderAll(); return; }
