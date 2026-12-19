@@ -216,6 +216,12 @@ span.mk{opacity:1;cursor:default}.mk:disabled{cursor:default}
      bas. Plus haut, il centre l'image et son bouton de lecture. */
   .lb .vwrap iframe{aspect-ratio:auto;height:clamp(320px,100vw,calc(72dvh - 90px));min-height:0}
   .lb.full .vwrap iframe{height:calc(100dvh - 120px)}
+  /* Vidéo sur téléphone (Benjamin, 19/12 : « mes boutons sont dessus ») : les boutons du haut tiennent sur deux lignes
+     au-dessus de la vidéo, jamais par-dessus ; les flèches précédent / suivant passent sous la vidéo, hors de l'image et
+     des commandes du lecteur Drive. La scène grandit avec son contenu. */
+  .lb .stage.vstage{height:auto;min-height:72vh;min-height:72dvh;padding:106px 8px 64px}
+  .lb.full .stage.vstage,.lb.noside .stage.vstage{min-height:100vh;min-height:100dvh}
+  .lb .stage.vstage .nav{top:auto;bottom:10px;transform:none}
 }
 .btn{border:0;border-radius:6px;padding:9px 14px;font-weight:600}
 .btn.p{background:var(--accent);color:var(--accent-ink)}
@@ -556,7 +562,7 @@ const color = n => { const i = CUR.indexOf(n); return i < 0 ? '#9aa5a8' : PALETT
 const crewName = (n, long) => CUR.includes(n) || n === AUTRE ? esc(n) : `<span class="old">${esc(n)}${long && D.crewSeason[n] ? ' · saison ' + esc(D.crewSeason[n]) : ''}</span>`;
 const thumb = (m, w) => THUMBS[m.id] ? THUMBS[m.id].replace(/=s\d+$/, '=s' + w) : `${DRV}/thumbnail?id=${m.id}&sz=w${w}`;
 
-const VERSION = '19-12 relais gestion'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
+const VERSION = '19-12 lecteur tel'; /* à changer à chaque mise à jour : visible en haut de la page pour le propriétaire */
 let FACETS = [], state = {q:'', grp:'seance'};
 const selected = new Set();
 let selAnchor = '';
@@ -881,7 +887,7 @@ function renderLb(){
   const m = current[lbIdx];
   if (lb.dataset.id !== m.id) {
     lbWide = false; stopVideo();
-    lb.innerHTML = `<div class="stage">${stageHtml(m)}</div><aside id="lbaside"></aside>`;
+    lb.innerHTML = `<div class="stage${m.type === 'Vidéo' ? ' vstage' : ''}">${stageHtml(m)}</div><aside id="lbaside"></aside>`;
     lb.dataset.id = m.id;
     vid = $('lbv');
     if (vid) wireVideo(m);
@@ -1167,7 +1173,7 @@ document.addEventListener('click', async e => {
   }
   if (d.lbnav) { lbIdx = (lbIdx + Number(d.lbnav) + current.length) % current.length; renderLb(); return; }
   if (d.lbclose) { lbIdx = -1; renderLb(); return; }
-  if (d.drive) { if (versDrive && $('lb').dataset.id === d.drive) versDrive(); return; } /* choisi par la personne */
+  if (d.drive) { if (versDrive && $('lb').dataset.id === d.drive && $('vwrap') && $('vwrap').querySelector('video')) versDrive(); return; } /* choisi par la personne */
   if (d.direct) { /* recharge la vidéo avec le lecteur direct, relances remises à zéro */
     clearTimeout(relance.t); relance = {id: d.direct, n: 0, t: 0}; relaisKO.delete(d.direct);
     const m = current[lbIdx];
